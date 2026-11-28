@@ -6,3 +6,6 @@ scop.3dsx
 scop.elf
 scop.smdh
 romfs/*
+rust/target
+scop.map
+scop_rust/lib/libscop_rust.a

@@ -1,0 +1,10 @@
+[package]
+name = "rust"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "scop_rust"
+crate-type = ["staticlib"]
+
+[dependencies]

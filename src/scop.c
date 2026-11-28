@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "3ds/types.h"
+#include "scop_rust.h"
 #include "select_file.h"
 
 static inline bool
@@ -31,7 +32,7 @@ main(void) {
 	if (init())
 		return (1);
 	name_file = select_obj_file();
-	printf("\x1b[10;0H%s was selected", name_file);
+	printf("\x1b[10;0H%s was selected, from rust{%d}", name_file, hello_rust());
 	free(name_file);
 	while (aptMainLoop()) {
 		hidScanInput();
