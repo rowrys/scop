@@ -1,23 +1,48 @@
 #include <3ds.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <sys/unistd.h>
+#include <dirent.h>
 #include <stdio.h>
+
+#include "3ds/types.h"
+#include "select_file.h"
+
+static inline bool
+init() {
+	gfxInitDefault();
+	consoleInit(GFX_TOP, NULL);
+	if (romfsInit())
+		return (1);
+	return (0);
+}
+
+static inline void
+destroy() {
+	romfsExit();
+	gfxExit();
+}
 
 int
 main(void) {
-	u32	kDown;
+	u8		keyDown;
+	char*	name_file;
 
-	gfxInitDefault();
-	consoleInit(GFX_TOP, NULL);
-	printf("\x1b[16;20HHello World!");
-	printf("\x1b[30;16HPress Start to exit.");
+	if (init())
+		return (1);
+
+	name_file = select_obj_file();
+	printf("\x1b[10;0H%s was selected", name_file);
+	free(name_file);
 	while (aptMainLoop()) {
 		hidScanInput();
-		kDown = hidKeysDown();
-		if (kDown & KEY_START)
+		keyDown = hidKeysDown();
+		if (keyDown & KEY_START)
 			break ;
 		gfxFlushBuffers();
 		gfxSwapBuffers();
 		gspWaitForVBlank();
 	}
-	gfxExit();
+	destroy();
 	return (0);
 }

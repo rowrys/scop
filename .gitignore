@@ -5,3 +5,4 @@ compile_commands.json
 scop.3dsx
 scop.elf
 scop.smdh
+romfs/*
