@@ -30,7 +30,6 @@ main(void) {
 
 	if (init())
 		return (1);
-
 	name_file = select_obj_file();
 	printf("\x1b[10;0H%s was selected", name_file);
 	free(name_file);
