@@ -1,11 +1,7 @@
 .vscode/
 .cache/
 compile_commands.json
-.build/
-scop.3dsx
-scop.elf
-scop.smdh
+builddir/
 romfs/*
 rust/target
-scop.map
-scop_rust/lib/libscop_rust.a
+rust/libscop_rust.a
