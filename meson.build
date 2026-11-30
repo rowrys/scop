@@ -1,6 +1,6 @@
 project('scop', 'c',
   version : '0.1.0',
-  default_options : ['warning_level=2']
+  default_options : ['warning_level=3', 'optimization=3']
 )
 
 meson_root = meson.current_source_dir()
@@ -53,7 +53,6 @@ scop_elf = executable('scop',
   link_depends : rust_lib_target,
   include_directories : inc_dirs,
   link_args : lib_paths_args + link_libs_args,
-  # name_suffix : default()
 )
 
 default_icon = ctrulib / 'default_icon.png'
@@ -63,7 +62,6 @@ scop_smdh = custom_target('scop.smdh',
   command : [smdhtool, '--create', meson.project_name(), 'scop 3DS', 'mewen', default_icon, '@OUTPUT@']
 )
 
-# 4. Generation du .3dsx (avec romfs si present)
 romfs_dir = meson_root / 'romfs'
 has_romfs = run_command('test', '-d', romfs_dir, check : false).returncode() == 0
 
@@ -87,5 +85,5 @@ run_target('run',
 
 run_target('gdb',
   depends : scop_elf,
-  command : ['arm-none-eabi-gdb', scop_elf]
+  command : ['arm-none-eabi-gdb', '-nx', scop_elf, '-ex', 'target remote localhost,:6767']
 )

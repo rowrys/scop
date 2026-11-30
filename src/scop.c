@@ -26,23 +26,22 @@ destroy() {
 	gfxExit();
 }
 
+void
+rust_log(u8 pos_x, u8 pos_y,  const char *msg) {
+	printf("\x1b[%d;%dH[RUST] %s\n", pos_y, pos_x, msg);
+}
+
 int
 main(void) {
 	u8		keyDown;
 	char*	name_file;
-	u8*		array;
-	size_t	len;
-	size_t	capacity;
 
 	if (init())
 		return (1);
 	name_file = select_obj_file();
-	printf("\x1b[10;0H%s was selected, from rust{%d}", name_file, hello_rust());
+	printf("\x1b[10;0H%s was selected", name_file);
+	parse_obj(name_file);
 	free(name_file);
-	get_vec(&len, &capacity, &array);
-	for (size_t i = 0; i < len; i++)
-		printf("\x1b[%d;0H%d", i + 1, array[i]);
-	destroy_vec(len, capacity, array);
 	while (aptMainLoop()) {
 		hidScanInput();
 		keyDown = hidKeysDown();

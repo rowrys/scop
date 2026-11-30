@@ -3,10 +3,12 @@
 #include <dirent.h>
 #include <3ds/types.h>
 #include <3ds.h>
-
-#include "utils.h"
+#include <stdlib.h>
+#include <string.h>
 
 #define pointer_pos_x 0
+
+const char*	ROMFS_DIR = "romfs:/";
 
 static u8
 display_romf() {
@@ -14,7 +16,7 @@ display_romf() {
 	DIR*			dir;
 	u8				i;
 
-	dir = opendir ("romfs:/");
+	dir = opendir (ROMFS_DIR);
 	i = 1;
 	while ((de = readdir(dir)) != NULL) {
 		printf("\x1b[%d;2H%s", i, de->d_name);
@@ -27,20 +29,24 @@ display_romf() {
 static char*
 select_file_by_index(u8 idx) {
 	struct dirent*	de;
+	char*			result;
 	DIR*			dir;
 	u8				i;
 
-	dir = opendir ("romfs:/");
+	dir = opendir (ROMFS_DIR);
+	result = NULL;
 	i = 0;
 	while ((de = readdir(dir)) != NULL && i <= idx) {
 		if (i == idx) {
-			closedir(dir);
-			return (strdup(de->d_name));
+			result = malloc(sizeof(char) * strlen(ROMFS_DIR) + strlen(de->d_name) + 1);
+			strcpy(result, ROMFS_DIR);
+			strcat(result, de->d_name);
+			break ;
 		}
 		i++;
 	}
 	closedir(dir);
-	return (NULL);
+	return (result);
 }
 
 static inline void

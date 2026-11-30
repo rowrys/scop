@@ -1,9 +1,5 @@
-use std::mem;
-
-#[unsafe(no_mangle)]
-pub extern "C" fn hello_rust() -> u8 {
-	43
-}
+mod parse_obj;
+pub mod print;
 
 #[unsafe(no_mangle)]
 pub extern  "C" fn get_vec(len: *mut usize, capacity: *mut usize, array: *mut*mut u8) {
@@ -14,7 +10,7 @@ pub extern  "C" fn get_vec(len: *mut usize, capacity: *mut usize, array: *mut*mu
 		*capacity = vec.capacity();
 		*array = vec.as_mut_ptr();
 	}
-	mem::forget(vec);
+	std::mem::forget(vec);
 }
 
 #[unsafe(no_mangle)]
