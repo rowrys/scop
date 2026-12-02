@@ -75,6 +75,7 @@ scop_3dsx = custom_target('scop.3dsx',
   input : [scop_elf, scop_smdh],
   output : 'scop.3dsx',
   command : dsx_args,
+  build_always_stale : true,
   build_by_default : true
 )
 

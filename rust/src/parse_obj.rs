@@ -10,8 +10,60 @@ fn open_file(file_name: *const c_char) -> Result<File, Box<dyn std::error::Error
 	return Ok(file);
 }
 
+
+
+fn add_to_vec_from_line(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<Vec<f32>>, len_ref: usize, options: bool) {
+	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
+	if tmp_vec.len() == len_ref || (options && tmp_vec.len() == 6) {
+		vec.push(tmp_vec);
+	} else {
+		debug_log(0, 0, "Parssing error! on add_to_vec_from_line");
+	}
+}
+
+#[inline(always)]
+fn add_vertex_from_line(splited_line: std::str::SplitWhitespace<'_>, vertex: &mut Vec<Vec<f32>>) {
+	add_to_vec_from_line(splited_line, vertex, 3, true);
+}
+
+#[inline(always)]
+fn add_normal_from_line(splited_line: std::str::SplitWhitespace<'_>, normal: &mut Vec<Vec<f32>>) {
+	add_to_vec_from_line(splited_line, normal, 3, false);
+}
+
+#[inline(always)]
+fn add_text_from_line(splited_line: std::str::SplitWhitespace<'_>, normal: &mut Vec<Vec<f32>>) {
+	add_to_vec_from_line(splited_line, normal, 2, false);
+}
+
+fn add_face_from_line(line: &String, splited_line: std::str::SplitWhitespace<'_>, face: &mut Vec<Vec<f32>>) {
+	let tmp_face = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
+	if tmp_face.len() >= 3 {
+		face.push(tmp_face);
+	} else {
+		debug_log(0, 0, line);
+	}
+}
+
+fn parse_line(line: &mut String, vertex: &mut Vec<Vec<f32>>, normal: &mut Vec<Vec<f32>>, texture: &mut Vec<Vec<f32>>, face: &mut Vec<Vec<f32>>) {
+	let mut splited_line: std::str::SplitWhitespace<'_> = line.split_whitespace();
+	let line_type = splited_line.next();
+	match line_type {
+		Some("v") => {add_vertex_from_line(splited_line, vertex);},
+		Some("vt") => {add_normal_from_line(splited_line, normal)},
+		Some("vn") => {add_text_from_line(splited_line, texture);},
+		Some("f") => { /*add_face_from_line(line, splited_line, face);*/ todo!()},
+		_ => {}
+	}
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn parse_obj(file_name: *const c_char) {
+	// TODO stop using vec of vec c especially for normal [f32: 3] and texture [f32: 2]
+	let mut vertex: Vec<Vec<f32>> = vec![];
+	let mut normal: Vec<Vec<f32>> = vec![];
+	let mut texture: Vec<Vec<f32>> = vec![];
+	let mut face: Vec<Vec<f32>> = vec![];
 	let file = match open_file(file_name) {
 		Ok(s) => s,
 		Err(e) => {
@@ -20,17 +72,21 @@ pub extern "C" fn parse_obj(file_name: *const c_char) {
 		}
 	};
 	let mut reader = std::io::BufReader::new(file);
-	let mut line: String = String::from("");
+	let mut line: String = String::new();
 	let mut r: usize = 1;
 	while r != 0 {
-		r =  match reader.read_line(&mut line) {
+		r = match reader.read_line(&mut line) {
 			Ok(s) => s,
 			Err(e) => {
 				debug_log(0, 0, &e.to_string());
 				return ;
 			}
 		};
+		parse_line(&mut line, &mut vertex, &mut normal, &mut texture, &mut face);
 		line.clear();
 	}
-	debug_log(0, 0, &line.to_string());
+	debug_log(0, 0 + 1, &(vertex.len().to_string() + &"vertex len".to_owned()));
+	debug_log(0, 1 + 1, &(normal.len().to_string() + &"normal len".to_owned()));
+	debug_log(0, 2 + 1, &(texture.len().to_string() + &"texture len".to_owned()));
+	debug_log(0, 3 + 1, &(face.len().to_string() + &"face len".to_owned()));
 }
