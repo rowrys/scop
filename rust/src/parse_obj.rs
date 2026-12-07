@@ -3,6 +3,9 @@ use crate::print::debug_log;
 use core::ffi::c_char;
 use std::fs::File;
 use std::io::BufRead;
+// use std::sync::{LazyLock, Mutex};
+
+// static G_TEST: LazyLock<Mutex<Vec<u32>>> =  LazyLock::new(|| Mutex::new(vec![]));
 
 fn open_file(file_name: *const c_char) -> Result<File, Box<dyn std::error::Error>> {
 	let file_name_rust = unsafe { std::ffi::CStr::from_ptr(file_name).to_str()?};
@@ -10,30 +13,30 @@ fn open_file(file_name: *const c_char) -> Result<File, Box<dyn std::error::Error
 	return Ok(file);
 }
 
+fn vec_to_array<T, const N: usize>(v: Vec<T>) -> Result<[T; N], Vec<T>> {
+	v.try_into()
+}
 
-
-fn add_to_vec_from_line(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<Vec<f32>>, len_ref: usize, options: bool) {
+fn add_to_array_from_line<const N: usize>(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<[f32; N]>) {
 	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
-	if tmp_vec.len() == len_ref || (options && tmp_vec.len() == 6) {
-		vec.push(tmp_vec);
+	if tmp_vec.len() == N {
+		let array = match vec_to_array(tmp_vec) {
+			Ok(s) => s,
+			Err(_e) => { return; }
+		};
+		vec.push(array);
 	} else {
 		debug_log(0, 0, "Parssing error! on add_to_vec_from_line");
 	}
 }
 
-#[inline(always)]
-fn add_vertex_from_line(splited_line: std::str::SplitWhitespace<'_>, vertex: &mut Vec<Vec<f32>>) {
-	add_to_vec_from_line(splited_line, vertex, 3, true);
-}
-
-#[inline(always)]
-fn add_normal_from_line(splited_line: std::str::SplitWhitespace<'_>, normal: &mut Vec<Vec<f32>>) {
-	add_to_vec_from_line(splited_line, normal, 3, false);
-}
-
-#[inline(always)]
-fn add_text_from_line(splited_line: std::str::SplitWhitespace<'_>, normal: &mut Vec<Vec<f32>>) {
-	add_to_vec_from_line(splited_line, normal, 2, false);
+fn add_vertex_from_line(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<Vec<f32>>) {
+	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
+	if tmp_vec.len() == 3 || tmp_vec.len() == 6 {
+		vec.push(tmp_vec);
+	} else {
+		debug_log(0, 0, "Parssing error! on add_to_vec_from_line");
+	}
 }
 
 fn add_face_from_line(line: &String, splited_line: std::str::SplitWhitespace<'_>, face: &mut Vec<Vec<f32>>) {
@@ -45,14 +48,14 @@ fn add_face_from_line(line: &String, splited_line: std::str::SplitWhitespace<'_>
 	}
 }
 
-fn parse_line(line: &mut String, vertex: &mut Vec<Vec<f32>>, normal: &mut Vec<Vec<f32>>, texture: &mut Vec<Vec<f32>>, face: &mut Vec<Vec<f32>>) {
+fn parse_line(line: &mut String, vertex: &mut Vec<Vec<f32>>, normal: &mut Vec<[f32; 3]>, texture: &mut Vec<[f32; 2]>, face: &mut Vec<Vec<f32>>) {
 	let mut splited_line: std::str::SplitWhitespace<'_> = line.split_whitespace();
 	let line_type = splited_line.next();
 	match line_type {
 		Some("v") => {add_vertex_from_line(splited_line, vertex);},
-		Some("vt") => {add_normal_from_line(splited_line, normal)},
-		Some("vn") => {add_text_from_line(splited_line, texture);},
-		Some("f") => { /*add_face_from_line(line, splited_line, face);*/ todo!()},
+		Some("vn") => {add_to_array_from_line(splited_line, normal);},
+		Some("vt") => {add_to_array_from_line(splited_line, texture);},
+		Some("f") => {add_face_from_line(line, splited_line, face);},
 		_ => {}
 	}
 }
@@ -61,8 +64,8 @@ fn parse_line(line: &mut String, vertex: &mut Vec<Vec<f32>>, normal: &mut Vec<Ve
 pub extern "C" fn parse_obj(file_name: *const c_char) {
 	// TODO stop using vec of vec c especially for normal [f32: 3] and texture [f32: 2]
 	let mut vertex: Vec<Vec<f32>> = vec![];
-	let mut normal: Vec<Vec<f32>> = vec![];
-	let mut texture: Vec<Vec<f32>> = vec![];
+	let mut normal: Vec<[f32; 3]> = vec![];
+	let mut texture: Vec<[f32; 2]> = vec![];
 	let mut face: Vec<Vec<f32>> = vec![];
 	let file = match open_file(file_name) {
 		Ok(s) => s,
@@ -71,6 +74,7 @@ pub extern "C" fn parse_obj(file_name: *const c_char) {
 			return ;
 		}
 	};
+	// G_TEST.lock().unwrap().push(42);
 	let mut reader = std::io::BufReader::new(file);
 	let mut line: String = String::new();
 	let mut r: usize = 1;
