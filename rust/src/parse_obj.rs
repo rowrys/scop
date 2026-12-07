@@ -17,6 +17,20 @@ fn vec_to_array<T, const N: usize>(v: Vec<T>) -> Result<[T; N], Vec<T>> {
 	v.try_into()
 }
 
+fn add_vertex_from_line(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<[f32; 4]>) {
+	let mut tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
+	if tmp_vec.len() == 3 {
+		tmp_vec.push(1.0);
+	}
+	if tmp_vec.len() == 4 {
+		let array = match vec_to_array(tmp_vec) {
+			Ok(s) => s,
+			Err(_e) => { return; }
+		};
+		vec.push(array);
+	}
+}
+
 fn add_to_array_from_line<const N: usize>(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<[f32; N]>) {
 	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
 	if tmp_vec.len() == N {
@@ -25,37 +39,24 @@ fn add_to_array_from_line<const N: usize>(splited_line: std::str::SplitWhitespac
 			Err(_e) => { return; }
 		};
 		vec.push(array);
-	} else {
-		debug_log(0, 0, "Parssing error! on add_to_vec_from_line");
 	}
 }
 
-fn add_vertex_from_line(splited_line: std::str::SplitWhitespace<'_>, vec: &mut Vec<Vec<f32>>) {
-	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
-	if tmp_vec.len() == 3 || tmp_vec.len() == 6 {
-		vec.push(tmp_vec);
-	} else {
-		debug_log(0, 0, "Parssing error! on add_to_vec_from_line");
-	}
-}
-
-fn add_face_from_line(line: &String, splited_line: std::str::SplitWhitespace<'_>, face: &mut Vec<Vec<f32>>) {
+fn add_face_from_line(splited_line: std::str::SplitWhitespace<'_>, face: &mut Vec<Vec<f32>>) {
 	let tmp_face = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
 	if tmp_face.len() >= 3 {
 		face.push(tmp_face);
-	} else {
-		debug_log(0, 0, line);
 	}
 }
 
-fn parse_line(line: &mut String, vertex: &mut Vec<Vec<f32>>, normal: &mut Vec<[f32; 3]>, texture: &mut Vec<[f32; 2]>, face: &mut Vec<Vec<f32>>) {
+fn parse_line(line: &mut String, vertex: &mut Vec<[f32; 4]>, normal: &mut Vec<[f32; 3]>, texture: &mut Vec<[f32; 2]>, face: &mut Vec<Vec<f32>>) {
 	let mut splited_line: std::str::SplitWhitespace<'_> = line.split_whitespace();
 	let line_type = splited_line.next();
 	match line_type {
 		Some("v") => {add_vertex_from_line(splited_line, vertex);},
 		Some("vn") => {add_to_array_from_line(splited_line, normal);},
 		Some("vt") => {add_to_array_from_line(splited_line, texture);},
-		Some("f") => {add_face_from_line(line, splited_line, face);},
+		Some("f") => {add_face_from_line(splited_line, face);},
 		_ => {}
 	}
 }
@@ -63,7 +64,7 @@ fn parse_line(line: &mut String, vertex: &mut Vec<Vec<f32>>, normal: &mut Vec<[f
 #[unsafe(no_mangle)]
 pub extern "C" fn parse_obj(file_name: *const c_char) {
 	// TODO stop using vec of vec c especially for normal [f32: 3] and texture [f32: 2]
-	let mut vertex: Vec<Vec<f32>> = vec![];
+	let mut vertex: Vec<[f32; 4]> = vec![];
 	let mut normal: Vec<[f32; 3]> = vec![];
 	let mut texture: Vec<[f32; 2]> = vec![];
 	let mut face: Vec<Vec<f32>> = vec![];
@@ -89,8 +90,8 @@ pub extern "C" fn parse_obj(file_name: *const c_char) {
 		parse_line(&mut line, &mut vertex, &mut normal, &mut texture, &mut face);
 		line.clear();
 	}
-	debug_log(0, 0 + 1, &(vertex.len().to_string() + &"vertex len".to_owned()));
-	debug_log(0, 1 + 1, &(normal.len().to_string() + &"normal len".to_owned()));
-	debug_log(0, 2 + 1, &(texture.len().to_string() + &"texture len".to_owned()));
-	debug_log(0, 3 + 1, &(face.len().to_string() + &"face len".to_owned()));
+	debug_log(0, 0 + 1, &(vertex.len().to_string() + &" vertex len".to_owned()));
+	debug_log(0, 1 + 1, &(normal.len().to_string() + &" normal len".to_owned()));
+	debug_log(0, 2 + 1, &(texture.len().to_string() + &" texture len".to_owned()));
+	debug_log(0, 3 + 1, &(face.len().to_string() + &" face len".to_owned()));
 }
