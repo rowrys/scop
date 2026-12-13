@@ -4,9 +4,47 @@
 # include <stddef.h>
 # include <stdint.h>
 
-void	get_vec(size_t* len, size_t* capacity, uint8_t** array);
-void	destroy_vec(size_t len, size_t capacity, uint8_t* array);
+// let mut vertex: Vec<f32> = vec![];
+// let mut normal: Vec<f32> = vec![];
+// let mut texture: Vec<f32> = vec![];
+// let mut face_table: Vec<i64> = vec![];		// all face in row
+// let mut face_info: Vec<face_info> = vec![];	// get face by face and refer to face_table
 
-void	parse_obj(char* file_name);
+typedef struct s_face_info {
+	size_t	idx;
+	uint8_t	flags_index;
+}	t_face_info;
+
+typedef struct s_vec_obj {
+	struct {
+		float*	array;
+		size_t	len;
+		size_t	capacity;
+	}	vertex;
+	struct {
+		float*	array;
+		size_t	len;
+		size_t	capacity;
+	}	normal;
+	struct {
+		float*	array;
+		size_t	len;
+		size_t	capacity;
+	}	texture;
+	struct {
+		struct {
+			int64_t*	array;
+			size_t		len;
+			size_t		capacity;
+		} table;
+		struct {
+			t_face_info*	array;
+			size_t			len;
+			size_t			capacity;
+		}	info;
+	}	face;
+}	t_vec_obj;
+
+void	parse_obj(char* file_name, t_vec_obj* vec_obj);
 
 #endif

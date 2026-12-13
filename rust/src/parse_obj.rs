@@ -1,7 +1,7 @@
 pub mod parse_face;
 pub mod error;
 
-use crate::parse_obj::parse_face::{add_face_from_line, face_info};
+use crate::parse_obj::parse_face::{add_face_from_line, FaceInfo};
 use crate::parse_obj::error::ParsingError;
 use crate::print::debug_log;
 
@@ -9,60 +9,80 @@ use core::ffi::c_char;
 use std::fs::File;
 use std::io::BufRead;
 
+#[repr(C)]
+struct VecF32 {
+	array: *mut f32,
+	len: usize,
+	capacity: usize,
+}
+
+#[repr(C)]
+struct VecI64 {
+	array: *mut i64,
+	len: usize,
+	capacity: usize,
+}
+
+#[repr(C)]
+struct VecFaceInfo {
+	array: *mut FaceInfo,
+	len: usize,
+	capacity: usize,
+}
+
+#[repr(C)]
+struct FaceParse {
+	table: VecI64,
+	info: VecFaceInfo,
+}
+
+#[repr(C)]
+struct VecObj {
+	vertex: VecF32,
+	normal: VecF32,
+	texture: VecF32,
+	face: FaceParse,
+}
+
 fn open_file(file_name: *const c_char) -> Result<File, Box<dyn std::error::Error>> {
 	let file_name_rust = unsafe { std::ffi::CStr::from_ptr(file_name).to_str()?};
 	let file: File = std::fs::File::open(file_name_rust)?;
 	return Ok(file);
 }
 
-fn vec_to_array<T, const N: usize>(v: Vec<T>) -> Result<[T; N], Vec<T>> {
-	v.try_into()
-}
-
-fn add_vertex_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, vec: &mut Vec<[f32; 4]>) -> Result<(), ParsingError> {
+fn add_vertex_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, vec: &mut Vec<f32>) -> Result<(), ParsingError> {
 	let mut tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
 	let tmp_vec_len = tmp_vec.len();
 
-	if tmp_vec_len != 3 && tmp_vec_len != 4 {
-		return Err(ParsingError::InvalidVertexLen);
-	}
-	else if tmp_vec.len() == 3 {		// set w argument to 1
+	if tmp_vec.len() == 3 {		// set w argument to 1
 		tmp_vec.push(1.0);
 	}
-	match vec_to_array(tmp_vec) {
-		Ok(s) => vec.push(s),
-		Err(_e) => { debug_log(0, 11, "invalid vertex "); return Err(ParsingError::InvalidVertexLen); }
-	};
+	else if tmp_vec_len != 4 {
+		return Err(ParsingError::InvalidVertexLen);
+	}
+	vec.extend(tmp_vec);
 	return Ok(());
 }
 
-fn add_normal_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, normal: &mut Vec<[f32; 3]>) -> Result<(), ParsingError> {
+fn add_normal_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, normal: &mut Vec<f32>) -> Result<(), ParsingError> {
 	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
 	if tmp_vec.len() != 3 {
 		return Err(ParsingError::InvalidNormalLen);
 	}
-	let array = match vec_to_array(tmp_vec) {
-		Ok(s) => s,
-		Err(_e) => { return Err(ParsingError::InvalidNormalLen) }
-	};
-	normal.push(array);
+	normal.extend(tmp_vec);
 	return Ok(());
 }
 
-fn add_texture_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, normal: &mut Vec<[f32; 2]>) -> Result<(), ParsingError> {
+fn add_texture_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, normal: &mut Vec<f32>) -> Result<(), ParsingError> {
 	let tmp_vec = splited_line.filter_map(|s| s.parse::<f32>().ok()).collect::<Vec<f32>>();
 	if tmp_vec.len() != 2 {
 		return Err(ParsingError::InvalidTextureLen);
 	}
-	let array = match vec_to_array(tmp_vec) {
-		Ok(s) => s,
-		Err(_e) => { return Err(ParsingError::InvalidTextureLen) }
-	};
-	normal.push(array);
+	normal.extend(tmp_vec);
 	return Ok(());
 }
 
-fn parse_line(line: &mut String, vertex: &mut Vec<[f32; 4]>, normal: &mut Vec<[f32; 3]>, texture: &mut Vec<[f32; 2]>, face_table: &mut Vec<i64>, face_info: &mut Vec<face_info>) -> Result<(), ParsingError> {
+fn parse_line(line: &mut String, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<i64>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
 	let mut splited_line: std::str::SplitWhitespace<'_> = line.split_whitespace();
 	let line_type = splited_line.next();
 
@@ -76,13 +96,42 @@ fn parse_line(line: &mut String, vertex: &mut Vec<[f32; 4]>, normal: &mut Vec<[f
 	return Ok(());
 }
 
+fn fill_vec_obj(vec_obj: *mut VecObj, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<i64>, face_info: &mut Vec<FaceInfo>) {
+	unsafe {
+		(*vec_obj).vertex.len = vertex.len();
+		(*vec_obj).vertex.capacity = vertex.capacity();
+		(*vec_obj).vertex.array = vertex.as_mut_ptr();
+
+		(*vec_obj).normal.len = normal.len();
+		(*vec_obj).normal.capacity = normal.capacity();
+		(*vec_obj).normal.array = normal.as_mut_ptr();
+
+		(*vec_obj).texture.len = texture.len();
+		(*vec_obj).texture.capacity = texture.capacity();
+		(*vec_obj).texture.array = texture.as_mut_ptr();
+
+		(*vec_obj).face.table.len = face_table.len();
+		(*vec_obj).face.table.capacity = face_table.capacity();
+		(*vec_obj).face.table.array = face_table.as_mut_ptr();
+
+		(*vec_obj).face.info.len = face_info.len();
+		(*vec_obj).face.info.capacity = face_info.capacity();
+		(*vec_obj).face.info.array = face_info.as_mut_ptr();
+	}
+	std::mem::forget(vertex);
+	std::mem::forget(normal);
+	std::mem::forget(texture);
+	std::mem::forget(face_table);
+	std::mem::forget(face_info);
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn parse_obj(file_name: *const c_char) {
-	let mut vertex: Vec<[f32; 4]> = vec![];
-	let mut normal: Vec<[f32; 3]> = vec![];
-	let mut texture: Vec<[f32; 2]> = vec![];
-	let mut face_table: Vec<i64> = vec![];			// all face in row
-	let mut face_info: Vec<face_info> = vec![];	// get face by face and refer to face_table
+pub extern "C" fn parse_obj(file_name: *const c_char, vec_obj: *mut VecObj) {
+	let mut vertex: Vec<f32> = vec![];			// store [f32; 4] in row
+	let mut normal: Vec<f32> = vec![];			// sotre [f32; 3] in row
+	let mut texture: Vec<f32> = vec![];			// sotre [f32; 2] in row
+	let mut face_table: Vec<i64> = vec![];		// all face in row
+	let mut face_info: Vec<FaceInfo> = vec![];	// get face by face and refer to face_table
 
 	let file = match open_file(file_name) {
 		Ok(s) => s,
@@ -109,6 +158,7 @@ pub extern "C" fn parse_obj(file_name: *const c_char) {
 		} 
 		line.clear();
 	}
+	fill_vec_obj(vec_obj,  &mut vertex, &mut normal, &mut texture, &mut face_table, &mut face_info);
 	debug_log(0, 0 + 1, &(vertex.len().to_string() + &" vertex len".to_owned()));
 	debug_log(0, 1 + 1, &(normal.len().to_string() + &" normal len".to_owned()));
 	debug_log(0, 2 + 1, &(texture.len().to_string() + &" texture len".to_owned()));

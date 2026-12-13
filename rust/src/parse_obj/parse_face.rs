@@ -1,8 +1,8 @@
 use crate::print::debug_log;
 use crate::parse_obj::error::ParsingError;
 
-#[derive(PartialEq)]
-#[derive(Clone, Copy)]
+#[repr(u8)]
+#[derive(PartialEq, Clone, Copy)]
 enum EFaceLayout {
 	Vertex,
 	VertexTexture,
@@ -12,7 +12,7 @@ enum EFaceLayout {
 }
 
 #[repr(C)]
-pub struct face_info {
+pub struct FaceInfo {
 	idx: usize,
 	flags_index: EFaceLayout,
 }
@@ -122,7 +122,7 @@ fn push_vertex_texture_normal_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64
 	return Ok(());
 }
 
-pub fn add_face_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, face_table: &mut Vec<i64>, face_info: &mut Vec<face_info>) -> Result<(), ParsingError> {
+pub fn add_face_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, face_table: &mut Vec<i64>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
 	let face_layout = get_face_info(splited_line.clone());
 	let tmp_face = splited_line.flat_map(|word| word.split('/').filter_map(|s| s.parse::<i64>().ok())).collect::<Vec<i64>>();
 	let idx_new_face = face_info.len();
@@ -134,6 +134,6 @@ pub fn add_face_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, face
 		EFaceLayout::VertexTextureNormal => {push_vertex_texture_normal_face(&tmp_face, face_table)?;},
 		EFaceLayout::Unknown => { debug_log(0, 10, "face layout error"); return Err(ParsingError::InvalidFaceLayout); }
 	};
-	face_info.push(face_info { idx: (idx_new_face), flags_index: (face_layout) });
+	face_info.push(FaceInfo { idx: (idx_new_face), flags_index: (face_layout) });
 	return Ok(());
 }
