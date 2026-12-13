@@ -10,38 +10,38 @@ use std::fs::File;
 use std::io::BufRead;
 
 #[repr(C)]
-struct VecF32 {
-	array: *mut f32,
-	len: usize,
-	capacity: usize,
+pub struct VecF32 {
+	pub array: *mut f32,
+	pub len: usize,
+	pub capacity: usize,
 }
 
 #[repr(C)]
-struct VecI64 {
-	array: *mut i64,
-	len: usize,
-	capacity: usize,
+pub struct VecI64 {
+	pub array: *mut i64,
+	pub len: usize,
+	pub capacity: usize,
 }
 
 #[repr(C)]
-struct VecFaceInfo {
-	array: *mut FaceInfo,
-	len: usize,
-	capacity: usize,
+pub struct VecFaceInfo {
+	pub array: *mut FaceInfo,
+	pub len: usize,
+	pub capacity: usize,
 }
 
 #[repr(C)]
-struct FaceParse {
-	table: VecI64,
-	info: VecFaceInfo,
+pub struct FaceParse {
+	pub table: VecI64,
+	pub info: VecFaceInfo,
 }
 
 #[repr(C)]
-struct VecObj {
-	vertex: VecF32,
-	normal: VecF32,
-	texture: VecF32,
-	face: FaceParse,
+pub struct VecObj {
+	pub vertex: VecF32,
+	pub normal: VecF32,
+	pub texture: VecF32,
+	pub face: FaceParse,
 }
 
 fn open_file(file_name: *const c_char) -> Result<File, Box<dyn std::error::Error>> {
@@ -118,15 +118,22 @@ fn fill_vec_obj(vec_obj: *mut VecObj, vertex: &mut Vec<f32>, normal: &mut Vec<f3
 		(*vec_obj).face.info.capacity = face_info.capacity();
 		(*vec_obj).face.info.array = face_info.as_mut_ptr();
 	}
-	std::mem::forget(vertex);
-	std::mem::forget(normal);
-	std::mem::forget(texture);
-	std::mem::forget(face_table);
-	std::mem::forget(face_info);
+
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn parse_obj(file_name: *const c_char, vec_obj: *mut VecObj) {
+pub extern "C" fn destroy_vec_obj(vec_obj: *mut VecObj) {
+	unsafe {
+		let _vertex = Vec::from_raw_parts((*vec_obj).vertex.array, (*vec_obj).vertex.len, (*vec_obj).vertex.capacity);
+		let _normal = Vec::from_raw_parts((*vec_obj).normal.array, (*vec_obj).normal.len, (*vec_obj).normal.capacity);
+		let _texture = Vec::from_raw_parts((*vec_obj).texture.array, (*vec_obj).texture.len, (*vec_obj).texture.capacity);
+		let _face_table = Vec::from_raw_parts((*vec_obj).face.table.array, (*vec_obj).face.table.len, (*vec_obj).face.table.capacity);
+		let _face_info = Vec::from_raw_parts((*vec_obj).face.info.array, (*vec_obj).face.info.len, (*vec_obj).face.info.capacity);
+	}
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn parse_obj(file_name: *const c_char, vec_obj: *mut VecObj) -> bool {
 	let mut vertex: Vec<f32> = vec![];			// store [f32; 4] in row
 	let mut normal: Vec<f32> = vec![];			// sotre [f32; 3] in row
 	let mut texture: Vec<f32> = vec![];			// sotre [f32; 2] in row
@@ -137,7 +144,7 @@ pub extern "C" fn parse_obj(file_name: *const c_char, vec_obj: *mut VecObj) {
 		Ok(s) => s,
 		Err(e) => {
 			debug_log(0, 0, &e.to_string());
-			return ;
+			return true;
 		}
 	};
 	let mut reader = std::io::BufReader::new(file);
@@ -148,19 +155,25 @@ pub extern "C" fn parse_obj(file_name: *const c_char, vec_obj: *mut VecObj) {
 			Ok(s) => s,
 			Err(e) => {
 				debug_log(0, 0, &e.to_string());
-				return ;
+				return true;
 			}
 		};
 		let r = parse_line(&mut line, &mut vertex, &mut normal, &mut texture, &mut face_table, &mut face_info);
 		match r {
 			Ok(_s) => {},
-			Err(e) => {debug_log(0, 15, e.as_str()); return ;}
+			Err(e) => {debug_log(0, 15, e.as_str()); return true;}
 		} 
 		line.clear();
 	}
-	fill_vec_obj(vec_obj,  &mut vertex, &mut normal, &mut texture, &mut face_table, &mut face_info);
 	debug_log(0, 0 + 1, &(vertex.len().to_string() + &" vertex len".to_owned()));
 	debug_log(0, 1 + 1, &(normal.len().to_string() + &" normal len".to_owned()));
 	debug_log(0, 2 + 1, &(texture.len().to_string() + &" texture len".to_owned()));
 	debug_log(0, 3 + 1, &(face_table.len().to_string() + &" face len".to_owned()));
+	fill_vec_obj(vec_obj,  &mut vertex, &mut normal, &mut texture, &mut face_table, &mut face_info);
+	std::mem::forget(vertex);
+	std::mem::forget(normal);
+	std::mem::forget(texture);
+	std::mem::forget(face_table);
+	std::mem::forget(face_info);
+	return false;
 }

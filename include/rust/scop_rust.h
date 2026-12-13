@@ -45,6 +45,7 @@ typedef struct s_vec_obj {
 	}	face;
 }	t_vec_obj;
 
-void	parse_obj(char* file_name, t_vec_obj* vec_obj);
+bool	parse_obj(char* file_name, t_vec_obj* vec_obj);
+void	destroy_vec_obj(t_vec_obj* vec_obj);
 
 #endif
