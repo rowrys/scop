@@ -7,6 +7,8 @@ meson_root = meson.current_source_dir()
 devkitpro = run_command('sh', '-c', 'echo "${DEVKITPRO:-/opt/devkitpro}"', check : true).stdout().strip()
 ctrulib = devkitpro / 'libctru'
 tools_bin = devkitpro / 'tools/bin'
+picasso = find_program('picasso', dirs : [tools_bin], required : true)
+bin2s = find_program('bin2s', dirs : [tools_bin], required : true)
 
 smdhtool = find_program('smdhtool', dirs : [tools_bin], required : true)
 three_dsxtool = find_program('3dsxtool', dirs : [tools_bin], required : true)
@@ -19,6 +21,24 @@ rust_lib_target = custom_target('build_rust_lib',
   command : [
     'sh', '-e', '-c',
     'cd "' + meson_root / 'rust' + '" && cargo 3ds build --target-dir ./target && ln -sf "' + rust_lib_path + '" "@OUTPUT@"'
+  ]
+)
+
+# .v.pica -> .shbin
+vshader_shbin = custom_target('vshader_shbin',
+  input : 'shaders/vshader.v.pica',
+  output : 'vshader.shbin',
+  command : [picasso, '-o', '@OUTPUT@', '@INPUT@']
+)
+
+# .shbin -> .s + .h (via bin2s)
+vshader_bin2s = custom_target('vshader_bin2s',
+  input : vshader_shbin,
+  output : ['vshader_shbin.s', 'vshader_shbin.h'],
+  command : [
+    'sh', '-c',
+    '"$1" -a 32 -H "$3" "$2" > "$4"',
+    '--', bin2s, '@INPUT@', '@OUTPUT1@', '@OUTPUT0@'
   ]
 )
 
@@ -49,7 +69,7 @@ link_libs_args = [
 ]
 
 scop_elf = executable('scop',
-  sources : c_sources,
+  sources : [c_sources, vshader_bin2s], # <-- Ajout de vshader_bin2s ici
   link_depends : rust_lib_target,
   include_directories : inc_dirs,
   link_args : lib_paths_args + link_libs_args,

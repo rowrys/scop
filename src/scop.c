@@ -1,4 +1,5 @@
 #include <3ds.h>
+#include <citro3d.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <sys/types.h>
@@ -11,10 +12,30 @@
 #include "scop_rust.h"
 #include "select_file.h"
 
+#include "vshader_shbin.h"
+
+#define CLEAR_COLOR 0x68B0D8FF
+
+#define VERTEX_LEN 4
+
+#define DISPLAY_TRANSFER_FLAGS \
+	(GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | \
+	GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | \
+	GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
+
+
+static DVLB_s* vshader_dvlb;
+static shaderProgram_s program;
+static int uLoc_projection;
+static C3D_Mtx projection;
+
+static void* vbo_data;
+
 static inline bool
 init() {
 	gfxInitDefault();
-	consoleInit(GFX_TOP, NULL);
+	consoleInit(GFX_BOTTOM, NULL);
+	C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
 	if (romfsInit())
 		return (1);
 	return (0);
@@ -23,6 +44,13 @@ init() {
 static inline void
 destroy(t_vec_obj* vec_obj) {
 	destroy_vec_obj(vec_obj);
+	C3D_Fini();
+	// Free the VBO
+	linearFree(vbo_data);
+
+	// Free the shader program
+	shaderProgramFree(&program);
+	DVLB_Free(vshader_dvlb);
 	romfsExit();
 	gfxExit();
 }
@@ -30,6 +58,58 @@ destroy(t_vec_obj* vec_obj) {
 void
 rust_log(u8 pos_x, u8 pos_y,  const char *msg) {
 	printf("\x1b[%d;%dH[RUST] %s\n", pos_y, pos_x, msg);
+}
+
+static void
+sceneInit(t_vec_obj* vec_obj) {
+	const size_t	vbo_data_size = vec_obj->vertex.len * sizeof(float);
+	
+	// Load the vertex shader, create a shader program and bind it
+	vshader_dvlb = DVLB_ParseFile((u32*)vshader_shbin, vshader_shbin_size);
+	shaderProgramInit(&program);
+	shaderProgramSetVsh(&program, &vshader_dvlb->DVLE[0]);
+	C3D_BindProgram(&program);
+
+	// Get the location of the uniforms
+	uLoc_projection = shaderInstanceGetUniformLocation(program.vertexShader, "projection");
+
+	// Configure attributes for use with the vertex shader
+	C3D_AttrInfo* attrInfo = C3D_GetAttrInfo();
+	AttrInfo_Init(attrInfo);
+	AttrInfo_AddLoader(attrInfo, 0, GPU_FLOAT, 3); // v0=position
+	AttrInfo_AddFixed(attrInfo, 1); // v1=color
+
+	// Set the fixed attribute (color) to solid white
+	C3D_FixedAttribSet(1, 1.0, 0.0, 1.0, 1.0);
+
+	// Compute the projection matrix
+	Mtx_OrthoTilt(&projection, 0.0, 400.0, 0.0, 240.0, 0.0, 1.0, true);
+
+	// Create the VBO (vertex buffer object)
+	printf("vbo_data_size{%zu}\n", vbo_data_size);
+	vbo_data = linearAlloc(vbo_data_size);
+	memcpy(vbo_data, vec_obj->vertex.array, vbo_data_size);
+
+	// Configure buffers
+	C3D_BufInfo* bufInfo = C3D_GetBufInfo();
+	BufInfo_Init(bufInfo);
+	BufInfo_Add(bufInfo, vbo_data, VERTEX_LEN * sizeof(float), 1, 0x0);
+
+	// Configure the first fragment shading substage to just pass through the vertex color
+	// See https://www.opengl.org/sdk/docs/man2/xhtml/glTexEnv.xml for more insight
+	C3D_TexEnv* env = C3D_GetTexEnv(0);
+	C3D_TexEnvInit(env);
+	C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+	C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+}
+
+static void
+sceneRender(t_vec_obj* vec_obj) {
+	// Update the uniforms
+	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_projection, &projection);
+
+	// Draw the VBO
+	C3D_DrawArrays(GPU_TRIANGLES, 0, vec_obj->vertex.len / VERTEX_LEN);
 }
 
 int
@@ -46,17 +126,29 @@ main(void) {
 	parsing_error = parse_obj(name_file, &vec_obj);
 	free(name_file);
 	if (!parsing_error) {
-		for (size_t i = 0; i < vec_obj.vertex.len; i += 3)
-			printf("\x1b[%d;%dH[C] %f %f %f\n", i + 4, 0, vec_obj.vertex.array[i], vec_obj.vertex.array[i + 1], vec_obj.vertex.array[i + 2]);
+		for (size_t i = 0; i < vec_obj.vertex.len; i += 4)
+			printf("\x1b[%d;%dH[C] %f %f %f %f", (i / 4) + 1, 0, vec_obj.vertex.array[i], vec_obj.vertex.array[i + 1], vec_obj.vertex.array[i + 2], vec_obj.vertex.array[i + 3]);
 	}
+
+	C3D_RenderTarget* target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+	C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+
+	if (!parsing_error)
+		sceneInit(&vec_obj);
+
 	while (aptMainLoop()) {
 		hidScanInput();
 		keyDown = hidKeysDown();
 		if (keyDown & KEY_START)
 			break ;
-		gfxFlushBuffers();
-		gfxSwapBuffers();
-		gspWaitForVBlank();
+
+		if (!parsing_error) {
+			C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+				C3D_RenderTargetClear(target, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
+				C3D_FrameDrawOn(target);
+				sceneRender(&vec_obj);
+			C3D_FrameEnd(0);
+		}
 	}
 	destroy(&vec_obj);
 	return (0);
