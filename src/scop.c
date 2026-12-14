@@ -76,7 +76,7 @@ sceneInit(t_vec_obj* vec_obj) {
 	// Configure attributes for use with the vertex shader
 	C3D_AttrInfo* attrInfo = C3D_GetAttrInfo();
 	AttrInfo_Init(attrInfo);
-	AttrInfo_AddLoader(attrInfo, 0, GPU_FLOAT, 3); // v0=position
+	AttrInfo_AddLoader(attrInfo, 0, GPU_FLOAT, VERTEX_LEN); // v0=position
 	AttrInfo_AddFixed(attrInfo, 1); // v1=color
 
 	// Set the fixed attribute (color) to solid white
