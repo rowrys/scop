@@ -33,7 +33,7 @@ typedef struct s_vec_obj {
 	}	texture;
 	struct {
 		struct {
-			int64_t*	array;
+			uint16_t*	array;
 			size_t		len;
 			size_t		capacity;
 		} table;

@@ -60,13 +60,15 @@ fn get_face_info(splited_line: std::str::SplitWhitespace<'_>) -> EFaceLayout {
 	face_layout
 }
 
-fn push_vertex_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64>) -> Result<(), ParsingError> {
+fn push_vertex_face(tmp_face: &Vec<u16>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
 	debug_log(0, 12, "vertex");
 	if tmp_face.len() < 3 {
 		debug_log(0, 10, &("failded to parse face line to short".to_owned() + &tmp_face.len().to_string()));
 		return Err(ParsingError::InvalidFaceLen);
 	}
 	for i in 0..tmp_face.len() - 2 {
+		face_info.push(FaceInfo { idx: (face_table.len()), flags_index: (EFaceLayout::Vertex) });
+
 		face_table.push(tmp_face[0]);
 		face_table.push(tmp_face[1 + i]);
 		face_table.push(tmp_face[2 + i]);
@@ -74,13 +76,15 @@ fn push_vertex_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64>) -> Result<()
 	return Ok(());
 }
 
-fn push_vertex_texture_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64>) -> Result<(), ParsingError> {
+fn push_vertex_texture_face(tmp_face: &Vec<u16>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>, layout: EFaceLayout) -> Result<(), ParsingError> {
 	debug_log(0, 12, "texture");
 	if tmp_face.len() < 3 * 2 {
 		debug_log(0, 10, &("failded to parse face line to short".to_owned() + &tmp_face.len().to_string()));
 		return Err(ParsingError::InvalidFaceLen);
 	}
 	for i in 0..(tmp_face.len() / 2) - 2 {
+		face_info.push(FaceInfo { idx: (face_table.len()), flags_index: (layout) });
+
 		face_table.push(tmp_face[0]);
 		face_table.push(tmp_face[1]);
 
@@ -94,19 +98,21 @@ fn push_vertex_texture_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64>) -> R
 }
 
 #[inline(always)]
-fn push_vertex_normal_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64>) -> Result<(), ParsingError> {
-	push_vertex_texture_face(tmp_face, face_table)?;
+fn push_vertex_normal_face(tmp_face: &Vec<u16>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>, layout: EFaceLayout) -> Result<(), ParsingError> {
+	push_vertex_texture_face(tmp_face, face_table, face_info, layout)?;
 	debug_log(0, 12, "normal");
 	return Ok(());
 }
 
-fn push_vertex_texture_normal_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64>) -> Result<(), ParsingError> {
+fn push_vertex_texture_normal_face(tmp_face: &Vec<u16>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
 	debug_log(0, 12, "texture_normal");
 	if tmp_face.len() < 3 * 3 {
 		debug_log(0, 10, &("failded to parse face line to short".to_owned() + &tmp_face.len().to_string()));
 		return Err(ParsingError::InvalidFaceLen);
 	}
 	for i in 0..(tmp_face.len() / 3) - 2 {
+		face_info.push(FaceInfo { idx: (face_table.len()), flags_index: (EFaceLayout::VertexTextureNormal) });
+	
 		face_table.push(tmp_face[0]);
 		face_table.push(tmp_face[1]);
 		face_table.push(tmp_face[2]);
@@ -122,18 +128,16 @@ fn push_vertex_texture_normal_face(tmp_face: &Vec<i64>, face_table: &mut Vec<i64
 	return Ok(());
 }
 
-pub fn add_face_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, face_table: &mut Vec<i64>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
+pub fn add_face_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
 	let face_layout = get_face_info(splited_line.clone());
-	let tmp_face = splited_line.flat_map(|word| word.split('/').filter_map(|s| s.parse::<i64>().ok())).collect::<Vec<i64>>();
-	let idx_new_face = face_info.len();
+	let tmp_face = splited_line.flat_map(|word| word.split('/').filter_map(|s| s.parse::<u16>().ok())).collect::<Vec<u16>>();
 
 	match face_layout {
-		EFaceLayout::Vertex => {push_vertex_face(&tmp_face, face_table)?;},
-		EFaceLayout::VertexTexture => {push_vertex_texture_face(&tmp_face, face_table)?;},
-		EFaceLayout::VertexNormal => {push_vertex_normal_face(&tmp_face, face_table)?;},
-		EFaceLayout::VertexTextureNormal => {push_vertex_texture_normal_face(&tmp_face, face_table)?;},
+		EFaceLayout::Vertex => {push_vertex_face(&tmp_face, face_table, face_info)?;},
+		EFaceLayout::VertexTexture => {push_vertex_texture_face(&tmp_face, face_table, face_info, EFaceLayout::VertexTexture)?;},
+		EFaceLayout::VertexNormal => {push_vertex_normal_face(&tmp_face, face_table, face_info, EFaceLayout::VertexNormal)?;},
+		EFaceLayout::VertexTextureNormal => {push_vertex_texture_normal_face(&tmp_face, face_table, face_info)?;},
 		EFaceLayout::Unknown => { debug_log(0, 10, "face layout error"); return Err(ParsingError::InvalidFaceLayout); }
 	};
-	face_info.push(FaceInfo { idx: (idx_new_face), flags_index: (face_layout) });
 	return Ok(());
 }

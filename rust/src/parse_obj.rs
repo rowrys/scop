@@ -17,8 +17,8 @@ pub struct VecF32 {
 }
 
 #[repr(C)]
-pub struct VecI64 {
-	pub array: *mut i64,
+pub struct VecU16 {
+	pub array: *mut u16,
 	pub len: usize,
 	pub capacity: usize,
 }
@@ -32,7 +32,7 @@ pub struct VecFaceInfo {
 
 #[repr(C)]
 pub struct FaceParse {
-	pub table: VecI64,
+	pub table: VecU16,
 	pub info: VecFaceInfo,
 }
 
@@ -82,7 +82,7 @@ fn add_texture_from_line(splited_line: &mut std::str::SplitWhitespace<'_>, norma
 	return Ok(());
 }
 
-fn parse_line(line: &mut String, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<i64>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
+fn parse_line(line: &mut String, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>) -> Result<(), ParsingError> {
 	let mut splited_line: std::str::SplitWhitespace<'_> = line.split_whitespace();
 	let line_type = splited_line.next();
 
@@ -96,7 +96,7 @@ fn parse_line(line: &mut String, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, t
 	return Ok(());
 }
 
-fn fill_vec_obj(vec_obj: *mut VecObj, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<i64>, face_info: &mut Vec<FaceInfo>) {
+fn fill_vec_obj(vec_obj: *mut VecObj, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>) {
 	unsafe {
 		(*vec_obj).vertex.len = vertex.len();
 		(*vec_obj).vertex.capacity = vertex.capacity();
@@ -137,7 +137,7 @@ pub extern "C" fn parse_obj(file_name: *const c_char, vec_obj: *mut VecObj) -> b
 	let mut vertex: Vec<f32> = vec![];			// store [f32; 4] in row
 	let mut normal: Vec<f32> = vec![];			// sotre [f32; 3] in row
 	let mut texture: Vec<f32> = vec![];			// sotre [f32; 2] in row
-	let mut face_table: Vec<i64> = vec![];		// all face in row
+	let mut face_table: Vec<u16> = vec![];		// all face in row
 	let mut face_info: Vec<FaceInfo> = vec![];	// get face by face and refer to face_table
 
 	let file = match open_file(file_name) {

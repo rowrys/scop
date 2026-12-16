@@ -1,15 +1,18 @@
 #include <3ds.h>
 #include <citro3d.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/_types.h>
 #include <sys/types.h>
 #include <sys/unistd.h>
 #include <dirent.h>
 #include <stdio.h>
 
+#include "3ds/allocator/linear.h"
 #include "3ds/types.h"
 #include "rust/scop_rust.h"
-#include "scop_rust.h"
 #include "select_file.h"
 
 #include "vshader_shbin.h"
@@ -23,13 +26,14 @@
 	GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | \
 	GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
 
-
-static DVLB_s* vshader_dvlb;
-static shaderProgram_s program;
-static int uLoc_projection;
-static C3D_Mtx projection;
-
-static void* vbo_data;
+	
+static DVLB_s*			vshader_dvlb;
+static shaderProgram_s	program;
+static int				uLoc_projection;
+static C3D_Mtx			projection;
+	
+static void*	vbo_data;
+uint16_t*		ibo;
 
 static inline bool
 init() {
@@ -62,7 +66,11 @@ rust_log(u8 pos_x, u8 pos_y,  const char *msg) {
 
 static void
 sceneInit(t_vec_obj* vec_obj) {
+	C3D_AttrInfo*	attrInfo;
+	C3D_BufInfo*	bufInfo;
+	C3D_TexEnv*		env;
 	const size_t	vbo_data_size = vec_obj->vertex.len * sizeof(float);
+	const size_t	ibo_size = vec_obj->face.info.len * 3 * sizeof(float);
 	
 	// Load the vertex shader, create a shader program and bind it
 	vshader_dvlb = DVLB_ParseFile((u32*)vshader_shbin, vshader_shbin_size);
@@ -74,7 +82,7 @@ sceneInit(t_vec_obj* vec_obj) {
 	uLoc_projection = shaderInstanceGetUniformLocation(program.vertexShader, "projection");
 
 	// Configure attributes for use with the vertex shader
-	C3D_AttrInfo* attrInfo = C3D_GetAttrInfo();
+	attrInfo = C3D_GetAttrInfo();
 	AttrInfo_Init(attrInfo);
 	AttrInfo_AddLoader(attrInfo, 0, GPU_FLOAT, VERTEX_LEN); // v0=position
 	AttrInfo_AddFixed(attrInfo, 1); // v1=color
@@ -89,27 +97,30 @@ sceneInit(t_vec_obj* vec_obj) {
 	printf("vbo_data_size{%zu}\n", vbo_data_size);
 	vbo_data = linearAlloc(vbo_data_size);
 	memcpy(vbo_data, vec_obj->vertex.array, vbo_data_size);
+	ibo = linearAlloc(ibo_size);
+	memcpy(ibo, vec_obj->face.table.array, ibo_size);
 
 	// Configure buffers
-	C3D_BufInfo* bufInfo = C3D_GetBufInfo();
+	bufInfo = C3D_GetBufInfo();
 	BufInfo_Init(bufInfo);
 	BufInfo_Add(bufInfo, vbo_data, VERTEX_LEN * sizeof(float), 1, 0x0);
 
 	// Configure the first fragment shading substage to just pass through the vertex color
 	// See https://www.opengl.org/sdk/docs/man2/xhtml/glTexEnv.xml for more insight
-	C3D_TexEnv* env = C3D_GetTexEnv(0);
+	env = C3D_GetTexEnv(0);
 	C3D_TexEnvInit(env);
 	C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
 	C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
 }
 
 static void
-sceneRender(t_vec_obj* vec_obj) {
+sceneRender(t_vec_obj* vec_obj, uint16_t* ibo) {
 	// Update the uniforms
 	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_projection, &projection);
 
 	// Draw the VBO
-	C3D_DrawArrays(GPU_TRIANGLES, 0, vec_obj->vertex.len / VERTEX_LEN);
+	// C3D_DrawArrays(GPU_TRIANGLES, 0, vec_obj->vertex.len / VERTEX_LEN);
+	C3D_DrawElements(GPU_TRIANGLES, 3 * vec_obj->face.info.len, C3D_UNSIGNED_SHORT, ibo);
 }
 
 int
@@ -128,6 +139,7 @@ main(void) {
 	if (!parsing_error) {
 		for (size_t i = 0; i < vec_obj.vertex.len; i += 4)
 			printf("\x1b[%d;%dH[C] %f %f %f %f", (i / 4) + 1, 0, vec_obj.vertex.array[i], vec_obj.vertex.array[i + 1], vec_obj.vertex.array[i + 2], vec_obj.vertex.array[i + 3]);
+		printf("[C] vec_obj.face.info.len{%zu}", vec_obj.face.info.len);
 	}
 
 	C3D_RenderTarget* target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
@@ -146,7 +158,7 @@ main(void) {
 			C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 				C3D_RenderTargetClear(target, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
 				C3D_FrameDrawOn(target);
-				sceneRender(&vec_obj);
+				sceneRender(&vec_obj, ibo);
 			C3D_FrameEnd(0);
 		}
 	}
