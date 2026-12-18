@@ -1,9 +1,11 @@
 #include <3ds.h>
 #include <citro3d.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/_types.h>
 #include <sys/types.h>
 #include <sys/unistd.h>
@@ -49,8 +51,8 @@ static inline void
 destroy(t_vec_obj* vec_obj) {
 	destroy_vec_obj(vec_obj);
 	C3D_Fini();
-	// Free the VBO
 	linearFree(vbo_data);
+	linearFree(ibo);
 
 	// Free the shader program
 	shaderProgramFree(&program);
@@ -91,7 +93,27 @@ sceneInit(t_vec_obj* vec_obj) {
 	C3D_FixedAttribSet(1, 1.0, 0.0, 1.0, 1.0);
 
 	// Compute the projection matrix
-	Mtx_OrthoTilt(&projection, 0.0, 400.0, 0.0, 240.0, 0.0, 1.0, true);
+	// Mtx_PerspTilt(&projection, 65.0, 400.0 / 240.0, 0.1, 100.0, true);
+	// Mtx_PerspStereoTilt(&projection, C3D_AngleFromDegrees(40.0f), C3D_AspectRatioTop, 0.01f, 1000.0f, iod, 2.0f, false);
+	// Mtx_PerspTilt(&projection, C3D_AngleFromDegrees(85.0f), C3D_AspectRatioTop, 0.1f, 100.0f, true);
+	
+	// center_obj();
+	// Mtx_OrthoTilt(&projection, 0.0, 400.0, 0.0, 240.0, 0.0, 1.0, true);
+
+	// Mtx_OrthoTilt(&projection, 0.0, 400.0, 0.0, 240.0, -10.0, 10.0, true);
+
+	// bzero(projection.m, sizeof(float) * 16);
+	// projection.m[0] = 0.727539;
+	// projection.m[5] = 1.091309;
+	// projection.m[10] = -1.002002;
+	// projection.m[14] = -0.2002;
+	// projection.m[11] = -1;
+	printf("laaaaaaaaaaaaaaaaa\n");
+	for (size_t i = 0; i < 4; i++) {
+		for (size_t j = 0; j < 4; j++)
+			printf("%f ", projection.m[i + j * 4]);
+		printf("\n");
+	}
 
 	// Create the VBO (vertex buffer object)
 	printf("vbo_data_size{%zu}\n", vbo_data_size);

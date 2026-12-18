@@ -8,6 +8,14 @@ use crate::print::debug_log;
 use core::ffi::c_char;
 use std::fs::File;
 use std::io::BufRead;
+use std::vec;
+
+#[repr(C)]
+pub struct Average_vertex_obj {
+	pub average_x: f32,
+	pub average_y: f32,
+	pub average_z: f32,
+}
 
 #[repr(C)]
 pub struct VecF32 {
@@ -42,6 +50,7 @@ pub struct VecObj {
 	pub normal: VecF32,
 	pub texture: VecF32,
 	pub face: FaceParse,
+	pub average: Average_vertex_obj,
 }
 
 fn open_file(file_name: *const c_char) -> Result<File, Box<dyn std::error::Error>> {
@@ -96,7 +105,27 @@ fn parse_line(line: &mut String, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, t
 	return Ok(());
 }
 
+fn get_obj_center(vertex: &mut Vec<f32>) -> Average_vertex_obj {
+	let mut sum_x: f32 = 0.0;
+	let mut sum_y: f32 = 0.0;
+	let mut sum_z: f32 = 0.0;
+
+	for i in (0..vertex.len()).step_by(4) {
+		// this should not panic cause we have fill this vector by 4 at each time (trust)
+		sum_x += vertex.get(i).unwrap().clone();
+		sum_y += vertex.get(i + 1).unwrap().clone();
+		sum_z += vertex.get(i + 2).unwrap().clone();
+	}
+	let nb_vertex = vertex.len() / 4;
+	Average_vertex_obj {
+		average_x: sum_x / nb_vertex as f32,
+		average_y: sum_y / nb_vertex as f32,
+		average_z: sum_z / nb_vertex as f32,
+	}
+}
+
 fn fill_vec_obj(vec_obj: *mut VecObj, vertex: &mut Vec<f32>, normal: &mut Vec<f32>, texture: &mut Vec<f32>, face_table: &mut Vec<u16>, face_info: &mut Vec<FaceInfo>) {
+	let average_vec = get_obj_center(vertex);
 	unsafe {
 		(*vec_obj).vertex.len = vertex.len();
 		(*vec_obj).vertex.capacity = vertex.capacity();
@@ -117,8 +146,11 @@ fn fill_vec_obj(vec_obj: *mut VecObj, vertex: &mut Vec<f32>, normal: &mut Vec<f3
 		(*vec_obj).face.info.len = face_info.len();
 		(*vec_obj).face.info.capacity = face_info.capacity();
 		(*vec_obj).face.info.array = face_info.as_mut_ptr();
-	}
 
+		(*vec_obj).average.average_x = average_vec.average_x;
+		(*vec_obj).average.average_y = average_vec.average_y;
+		(*vec_obj).average.average_z = average_vec.average_z;
+	}
 }
 
 #[unsafe(no_mangle)]

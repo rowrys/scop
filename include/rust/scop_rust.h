@@ -3,6 +3,7 @@
 
 # include <stddef.h>
 # include <stdint.h>
+# include <stdbool.h>
 
 // let mut vertex: Vec<f32> = vec![];
 // let mut normal: Vec<f32> = vec![];
@@ -43,6 +44,11 @@ typedef struct s_vec_obj {
 			size_t			capacity;
 		}	info;
 	}	face;
+	struct {
+		float	x;
+		float	y;
+		float	z;
+	}	average_obj;
 }	t_vec_obj;
 
 bool	parse_obj(char* file_name, t_vec_obj* vec_obj);
